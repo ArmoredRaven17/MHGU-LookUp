@@ -22,6 +22,10 @@ The rules:
 - Categories are per kind, so the forms that share one share the equipment: Furious Rajang, Savage Deviljho, Raging
   Brachydios, and a small monster with its leader (Velociprey, Velocidrome).
 - Kinds that are no one monster (Ore, Bone, Insect, Herbivore, Neopteron, Hyper, Deviant alone) name nobody.
+- A small monster also has every weapon made with one of its own materials, whatever scrap that gives back (Raven,
+  2026-12-27: most give an ore, bone or other monster's scrap). Its own materials are the ones it drops that are in
+  its category, or that no other monster drops and are a monster material (not only Ore, Insect or Bone). What it
+  shares with others (Monster Bone S, Monster Fluid, Warm Pelt) is not its own.
 """
 import struct
 
@@ -75,6 +79,24 @@ def build(gmd, rows, write, monsters, armor, weapons):
                     out += named(c)
         return set(out)
 
+    def drops(x):
+        """The item ids in a monster's rewards: rows of [id, name, count, chance] at any depth."""
+        if isinstance(x, dict):
+            return set().union(*map(drops, x.values()))
+        if isinstance(x, list):
+            return {x[0]} if len(x) == 4 and isinstance(x[1], str) else set().union(*map(drops, x))
+        return set()
+
+    dropped = {m['name']: drops(m.get('rewards')) for m in monsters}
+    owner = {}                                                          # item -> the small monsters whose own it is
+    for m in monsters:
+        if m.get('small'):
+            for i in dropped[m['name']]:
+                mine = any(m['name'] in named(c) for c in cats[i] if c not in KINDS)
+                only = sum(i in d for d in dropped.values()) == 1 and set(cats[i]) - {'Ore', 'Insect', 'Bone'}
+                if mine or only:
+                    owner.setdefault(i, set()).add(m['name'])
+
     of_armor, of_weapon = {}, {}
     for slot in range(5):
         for r in rows(f'armorCreateA0{slot}.acrd', 42):
@@ -89,7 +111,8 @@ def build(gmd, rows, write, monsters, armor, weapons):
         made += [(u16(r, 0), [u16(r, o) for o in (4, 7, 10, 13)], [u16(r, o) for o in (20, 24, 28)])
                  for r in rows(f'weaponProcessW{n}.wpd', 32) if u16(r, 2) == 1]
         for row, items, scraps in made:
-            of_weapon.setdefault((cls['id'], row), set()).update(owners([i for i in items if i], [s for s in scraps if s]))
+            who = of_weapon.setdefault((cls['id'], row), set())
+            who.update(owners([i for i in items if i], [s for s in scraps if s]), *(owner.get(i, ()) for i in items if i))
 
     out = {}
     for m in monsters:
