@@ -9,6 +9,7 @@ every row, and the count is given. Where the ROM and the tracker disagree, the R
 table/weaponNNBaseData (one row per weapon; 32 bytes for the bowguns, 33 or 34 for the rest)
   +0  u32 the weapon's row          +9  the level its second name starts at (every weapon; the third
   +11 rarity - 1                        name is the final level's: the Ultimate form)
+  +9 mMaxLv, +10 mMaxLvForLimit (the levels past it), u32 +12 mPrice, +16 mPriceChangeLv (0 = none): see Zenny
   +17 element type: 0 none, 1 Fire, 2 Water, 3 Thunder, 4 Dragon, 5 Ice, 6 Poison, 7 Paralysis,
       8 Sleep, 9 Blast (every level row of every class but the bowguns, which have no element)
   +18 Dual Blades: the second element's type (844/844); Switch Axe phial 0 Power, 1 Element,
@@ -34,6 +35,17 @@ Materials: table/weaponCreateWNN (forge recipes; +0 the level the weapon is forg
   have several, e.g. Hunter's Knife at 1 and 8 --, +2 the row, +6 five [u16 item, qty, flag]; the flag
   and +4 are not read and left out) and table/weaponProcessWNN (+0 the row, +2 the level, +4 four [u16 item, qty],
   +16 u16 material-point category, +18 u16 points; level 1 = the cost of upgrading into the weapon).
+Zenny (field names are the ROM's own). The class works out a level's price from mPrice, at 0x127060: level_price()
+  below, equal to that function run in an emulator for every weapon and level (18638 of 18638 runs). What is charged:
+  the smithy's screens put the price at +0x28e4 of a list entry, check it (0x522460) and take it (0x522430).
+  - forging at level 1: mPrice x 1.5 (0x6f2a7c)
+  - forging at a later level: twice that level's price (0x6f2aac), with 8500 in place of mPrice for two weapons
+    (0x6f2a14: w09 row 47 Monsieur Gore, w14 row 26 Schildsect)
+  - raising the level: that level's price (0x6fd4f8)
+  - upgrading into the weapon: its mPrice (0x7086a4, read at 0x6fdc40)
+  mhgu.db agrees on all 1018 level 1 forges, and on the 398 upgrades and 3159 levels of the weapons that have an
+  mPriceChangeLv. For the others it charges the raised rate (+9 levels) from level 1, which the code does not; it has
+  the level 1 price for a later forge, and nothing past mMaxLv.
 Names: eng/table/weaponNNMsgData_eng.gmd (6 strings per row: three names, each with its text);
   item names eng/table/itemData_eng.gmd; ammo order and ammo -> item: rodata 0x16218b4 ([u16 item,
   u16 ammo] pairs, the game's own table); the screen text eng/table/StartMenuMsg_eng.gmd: recoil 284 +
@@ -64,6 +76,25 @@ def u16(r, o):
 
 def s8(v):
     return v - 256 if v > 127 else v
+
+
+FORGE_PRICE = {('09', 47): 8500, ('14', 26): 8500}      # 0x6f2a14: these stand in for mPrice at a later forge level
+
+
+def level_price(b, lv, price=None):
+    """The zenny for one level of the weapon with base row b (0x127060; the game counts levels from 0)."""
+    lv -= 1
+    top, limit, rare, change = b[9], b[10], b[11], b[16]
+    if price is None:
+        price = struct.unpack_from('<I', b, 12)[0]
+    if 7 <= rare <= 9 or (rare == 10 and top + limit == 5):
+        return price * (lv + 1)
+    if lv >= top:                                      # past mMaxLv
+        past = lv - top + 1
+        return price * (top + 9) + 3 * price * past if change else price * top + price * 13 // 10 * past
+    if change and lv >= change - 1:
+        return price * (lv + 10)
+    return price * (lv + 1)
 
 
 def build(gmd, rows, write, item, cat):
@@ -133,7 +164,11 @@ def build(gmd, rows, write, item, cat):
             if c == '09':
                 w['shelling'] = SHELL[b[18]]
             if row in forge:
-                w['create'] = [{'level': u16(r, 0), 'mats': mats((u16(r, o), r[o + 2]) for o in range(6, 26, 4))}
+                price = struct.unpack_from('<I', b, 12)[0]
+                w['create'] = [{'level': u16(r, 0),
+                                'zenny': price + price // 2 if u16(r, 0) == 1
+                                else 2 * level_price(b, u16(r, 0), FORGE_PRICE.get((c, row))),
+                                'mats': mats((u16(r, o), r[o + 2]) for o in range(6, 26, 4))}
                                for r in sorted(forge[row][1], key=lambda r: u16(r, 0))]
             if row in parent:
                 w['from'] = {'row': parent[row][0], 'level': parent[row][1]}
@@ -190,6 +225,10 @@ def build(gmd, rows, write, item, cat):
                         m.append([cat[u16(p, 16)], u16(p, 18), 'pts'])
                     if m:
                         e['cost'] = m
+                if lv > 1:
+                    e['zenny'] = level_price(b, lv)
+                elif row in parent:
+                    e['zenny'] = struct.unpack_from('<I', b, 12)[0]
                 out.append(e)
             w['levels'] = out
             weapons[row] = w

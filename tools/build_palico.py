@@ -16,8 +16,8 @@ against mhgu.db (the Collection Tracker's database) and, where the screen shows 
   returns it for a Prowler (the weapon's vt+0x144) where a hunter gets the colour index off its sharpness gauge,
   both stored at player +0x13f0 and read through vt+0x1fc. Handicraft (Palico Skill 10) adds 1, capped at 6
   (0xe4ebc: any equipped skill slot +0x24c..+0x252 == 10).
-  Not shown: mBoomerangColor, mPrice (mhgu.db's forge cost is
-  always 1.5 x mPrice; the code that charges it is not read), mSrqrNo.
+  Not shown: mBoomerangColor, mPrice (forging costs
+  1.5 x mPrice: the Palico smithy, 0x73c7f0; mhgu.db has the same), mSrqrNo.
 - Armor: table/otArmorData.oar, 33-byte cOtArmorBase rows, one per set (otArmorData_eng.gmd 4i head name,
   4i+1 body name, 4i+2 / 4i+3 their descriptions). u32 mIndex, u16 mSortID, u8 +6 mModelID, u8 +7 mRare,
   u32 +8 mPrice, two bytes (+12 head, +13 body: 1 when the set has that piece; not registered), then per piece
