@@ -36,6 +36,7 @@ Sources, per file:
 - gathering.json  every map's gathering points per rank: see tools/build_gathering.py.
 - sources.json  where every item comes from: see tools/build_sources.py.
 - canteen.json  the Canteen's ingredients, dishes, effects and sauces: see tools/build_canteen.py.
+- equipment.json  the armor and weapons made from each monster: see tools/build_equipment.py.
 - items.json    eng/table/itemData_eng.gmd (2 strings per item: name, description); the jewels are in
                 decorations.json instead.
 """
@@ -236,8 +237,11 @@ def armor():
     for si in range(5):
         m = {}
         for r in rows(f'armorCreateA0{si}.acrd', 42):
-            # +3 of each entry is a flag (0, 1 or 2) whose meaning is not read yet; left out.
-            mats = [[item[u16(r, o)], r[o + 2]] for o in range(10, 38, 4) if u16(r, o)]
+            # four [mItem, mNum, mKey], then a point cost (mCategory, mRank). The mPiece entries at +30 are the
+            # scraps forging gives back, not materials (see build_equipment.py). mKey is not read; left out.
+            mats = [[item[u16(r, o)], r[o + 2]] for o in (10, 14, 18, 22) if u16(r, o)]
+            if u16(r, 26):
+                mats.append([cat[u16(r, 26)], u16(r, 28), 'pts'])
             for o in (0, 2, 4, 6):
                 if u16(r, o):
                     m[u16(r, o)] = mats
@@ -245,7 +249,7 @@ def armor():
 
     upgrades = {}                                       # series -> {level: [[name, qty(, 'pts')]]}
     for r in rows('armorProcessA00.apd', 38):
-        mats = [[item[u16(r, o)], r[o + 2]] for o in (10, 13, 16, 19, 26, 29, 32, 35) if u16(r, o)]
+        mats = [[item[u16(r, o)], r[o + 2]] for o in (10, 13, 16, 19) if u16(r, o)]      # +26: the scraps given back
         if u16(r, 22):
             mats.append([cat[u16(r, 22)], u16(r, 24), 'pts'])
         for o in (0, 2):
@@ -393,6 +397,18 @@ def sources(monster_names, gathered, rewarded):
     build_sources.build(write, monster_names, gathered, rewarded, item_names(), rewards)
 
 
+# ── Equipment by monster ─────────────────────────────────────────────────────────────────────
+def equipment():
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import build_equipment
+
+    def read(name):
+        with open(os.path.join(OUT, name), encoding='utf8') as f:
+            return json.load(f)
+    classes = [read(f"weapons/{c['id']}.json") for c in read('weapons.json')['classes']]
+    build_equipment.build(gmd, rows, write, read('monsters.json')['monsters'], read('armor.json'), classes)
+
+
 # ── Canteen ─────────────────────────────────────────────────────────────────────────────────
 def canteen():
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -453,6 +469,7 @@ def items(skip=()):
 if __name__ == '__main__':
     skills(); styles(); weapons(); armor()
     names = monsters()
+    equipment()
     reachable, rewarded = quests(names)
     arts()
     gathered = gathering(reachable)
