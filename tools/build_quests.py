@@ -31,9 +31,16 @@ Main target (`target`, the list's icon; Raven, 2026-11-14: "an icon for the main
   large monsters (no one target: the first boss slot's monster is used); 6 earn Wycademy Points (no target).
 Rewards: the quest's link file (loc/quest/questLink/questLink_NNNNNNN.qdl) names five rRem tables, in the order of
   mhgu.db's reward slots A, B, C, D, Sub (rem_000000 = none); each is in loc/arc/quest/qNNNNNNN.arc: f32 1.0, u32 1,
-  +8 u8 flag, +9 u8 count, then from +0x18 count x [u16 item, u8 quantity, u8 percent]. Where the flag is 1, the
-  table's first item is also a guaranteed reward (mhgu.db lists it at 100%) -- located against mhgu.db, see
-  tools/check_quests.py; what flags 2 and 3 mean is not read.
+  then one cRemData (its own field names, registered at 0x37d01c): +8 eight pairs [u8 mFlag, u8 mFlagNum], +0x18 up to
+  32 rows [u16 mItemId, u8 mNum, u8 mRate]. Each pair with a flag is a LIST of mFlagNum rows, one 0xff row after each
+  (0x37bbfc). `items` is the first list, `more` the others; both with their `flag`:
+  - 1 (A, B, Sub): the first pick is always the list's first item, the rest are rolled (0x381818: a roll of 0 for pick
+    0) -- `guaranteed`. The subquest's own code (0x382480) rolls every pick, so it gets none.
+  - 2 (A, B, Sub): every pick is rolled.  4 (A, Sub): another list, for sQuest state 0x52 = 1 or 2 (0x3a524c).
+  - 3 (C, D): the list is one reward, always (0x381c14). So several 3s are several rewards.
+  - 5, 6..15, 16..24, 25..35, 36, 37, 38..47, 48 (C, D): only under a condition (0x381cc8's table): a count against a
+    threshold, or the quest's state. What the counts are has not been read, so such lists carry their flag only.
+  mhgu.db has the first list of each table only.
 Not read yet: small-monster counts, the boss tables (VitalTblNo etc.).
 """
 import os, re, struct, sys
@@ -81,11 +88,21 @@ def rewards(no, item, flat=None, label=''):
         if name == 'rem_000000' or name not in tables:
             continue
         r = mh.arc_extract(d, tables[name])
-        flag, n = r[8], r[9]
-        ents_ = [struct.unpack_from('<HBB', r, 0x18 + 4 * i) for i in range(n)]
-        entry = {'slot': slot, 'items': [[item[i], q, p] for i, q, p in ents_]}
-        if flat is not None:
-            flat += [(i, label, slot, q, p) for i, q, p in ents_]
+        lists, at = [], 0x18
+        for f, n in zip(r[8:24:2], r[9:24:2]):
+            if not f:
+                continue
+            lists.append((f, [struct.unpack_from('<HBB', r, at + 4 * i) for i in range(n)]))
+            at += 4 * (n + 1)                  # the 0xff row that ends the list
+        if not lists:
+            continue
+        flag, ents_ = lists[0]
+        rows = lambda es: [[item[i], q, p] for i, q, p in es]
+        entry = {'slot': slot, 'flag': flag, 'items': rows(ents_)}
+        if lists[1:]:
+            entry['more'] = [{'flag': f, 'items': rows(es)} for f, es in lists[1:]]
+        if flat is not None:                   # an item's sources: the first list, and each further certain reward
+            flat += [(i, label, slot, q, p) for k, (f, es) in enumerate(lists) if k == 0 or f == 3 for i, q, p in es]
         if flag == 1 and ents_ and slot != 'Sub':           # mhgu.db: never on the subquest's table
             entry['guaranteed'] = [item[ents_[0][0]], ents_[0][1]]
         out.append(entry)
