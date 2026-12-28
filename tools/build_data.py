@@ -34,6 +34,7 @@ Sources, per file:
                 (mhgu.db; every name is the game's own text somewhere -- the Hub list, items, titles).
 - quests.json   the quest files and their text: see tools/build_quests.py.
 - gathering.json  every map's gathering points per rank: see tools/build_gathering.py.
+- ../maps/*.png   the game's drawing of each locale and area: see tools/build_maps.py.
 - sources.json  where every item comes from: see tools/build_sources.py.
 - canteen.json  the Canteen's ingredients, dishes, effects and sauces: see tools/build_canteen.py.
 - equipment.json  the armor and weapons made from each monster: see tools/build_equipment.py.
@@ -388,6 +389,15 @@ def gathering(reachable):
     return build_gathering.build(gmd_path, write, item_names(), names, reachable)
 
 
+def maps():
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import build_maps, tempfile
+    with open(os.path.join(OUT, 'gathering.json'), encoding='utf8') as f:      # written by gathering() above
+        listed = json.load(f)
+    with tempfile.TemporaryDirectory() as tmp:
+        build_maps.images(os.path.join(OUT, '..'), tmp, listed)
+
+
 # ── Item sources ────────────────────────────────────────────────────────────────────────────
 def sources(monster_names, gathered, rewarded):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -473,6 +483,7 @@ if __name__ == '__main__':
     reachable, rewarded = quests(names)
     arts()
     gathered = gathering(reachable)
+    maps()
     sources(names, gathered, rewarded)
     canteen()
     palico()

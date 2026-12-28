@@ -13,14 +13,22 @@ rItemPopSet stage/mNNd/mNNd ('IPS'), +8 u32 area count, then three sections, eac
   +28 two counts (not read), +30 the kind (0 Gathering, 2 Ore Mining, 3 Insect Catching, 20 the wood points and 22
   one honey ledge, both gathered like plants; 0xfe objects always point at list 0 and are not gathering points),
   +31 a model id, +32 u32 flag (not read).
+  Models 0x25 and 0x26 come in pairs, one of each in the same areas, and are placed only on quest 730 Husk Hunter or
+  while a flag of the save is set (0x319eb0, 0x3ac918): 0x26 is the comet, some 20,000 units up in the sky, and 0x25
+  its fragments on the ground (list: Burned Husk; quest 730's text says as much). Every 0x26 is a 0xfe object but
+  Jungle Area 2's, marked 0: it is no gathering point either, so model 0x26 is skipped.
   Area 0 is the base camp ('Base Camp', eng/table/HN_HunterTipsMsg_eng.gmd). mhgu.db's 'Secret' points are
   ordinary records of a numbered area here (Jurassic Frontier 8, Arctic Ridge 9, Misty Peaks 3, ...): the ROM
   has no secret-area marker, so the area number is shown.
-  section 2 at +0x34 + hdr[0x18]: per area, groups of candidate positions for the random points (not used).
+  section 2 at +0x34 + hdr[0x18]: per area, per random point, its candidate places: 28-byte records, +0 three f32
+  position. When the quest is set up the point gets one of them at random, all equally likely, and then one of its
+  outcomes by their percentages (0x31a514).
   section 3 at +0x34 + hdr[0x28]: per area, per random point, its outcomes: 6-byte records [u8 percent, u8 list
   (table 2), two counts, u8 kind, u8 model] -- e.g. 80% a normal list, 20% a rare one.
 Ranks: a map's rank file is listed only if some quest is played on that map at that rank (mMonsterLv 0/1 -> low,
 3 -> high, 5 -> g); Ancestral Steppe and others carry low files no quest loads.
+Places: `at`, a list of [x, y on the area's map, x, y on the locale's map if it shows the area] per point: one for a fixed point, every
+candidate for a random one, where the hunter stands for a fishing spot. See build_maps.py.
 Kind names: eng/GUI/06_msg/NetworkVillage_eng.gmd 75 'Ore Mining', 76 'Insect Catching', 79 'Gathering'.
 Every list matches a mhgu.db gathering group exactly (item, quantity, percent); see check_gathering.py.
 
@@ -41,6 +49,7 @@ import mh                                         # noqa: E402
 STAGE = 'C:/MHGU-ROM/romfs/nativeNX/loc/arc/stage/map_com/m%02d.arc'
 RANKS = [('low', 'Low Rank'), ('high', 'High Rank'), ('g', 'G Rank')]
 KIND = {0: 79, 2: 75, 3: 76, 20: 79, 22: 79}       # kind -> NetworkVillage_eng.gmd string (20 wood, 22 a honey ledge)
+COMET = 0x26                                        # a model in the sky, not a gathering point
 QUEST = 'C:/MHGU-ROM/romfs/nativeNX/loc/arc/quest.arc'
 FISH_TABLE = 0x234fc0                               # main.rodata: the 20 fish, u16 item ids
 FISH_LV = {1: 'Low Rank', 2: 'High Rank', 4: 'G Rank'}
@@ -97,11 +106,18 @@ def pop_lists(d):
 def pop_set(s):
     n = struct.unpack_from('<I', s, 8)[0]
     hdr = struct.unpack_from('<12I', s, 0x10)
-    fixed, random = [], []
+    fixed, random, places = [], [], []               # places[area][random point] = its candidate (x, z)s
     for a in range(n):
         off, cnt = struct.unpack_from('<II', s, 0x34 + 8 * a)
         fixed.append([s[0x34 + off + 36 * k: 0x34 + off + 36 * (k + 1)] for k in range(cnt)])
-    b3 = 0x34 + hdr[6]
+    b2, b3 = 0x34 + hdr[2], 0x34 + hdr[6]
+    for a in range(n):
+        off, cnt = struct.unpack_from('<II', s, b2 + 8 * a)
+        pts = []
+        for g in range(cnt):
+            go, gc = struct.unpack_from('<II', s, b2 + off + 8 * g)
+            pts.append([struct.unpack_from('<f4xf', s, b2 + go + 28 * k) for k in range(gc)])
+        places.append(pts)
     for a in range(n):
         off, cnt = struct.unpack_from('<II', s, b3 + 8 * a)
         pts = []
@@ -109,11 +125,13 @@ def pop_set(s):
             go, gc = struct.unpack_from('<II', s, b3 + off + 8 * g)
             pts.append([s[b3 + go + 6 * k: b3 + go + 6 * (k + 1)] for k in range(gc)])
         random.append(pts)
-    return fixed, random
+        assert len(places[a]) == len(pts)
+    return fixed, random, places
 
 
 def build(gmd_path, write, item, map_names, reachable):
     """reachable: the (map, rank file) pairs some quest uses -- a map's other rank files are never loaded."""
+    import build_maps
     net = gmd_path('GUI/06_msg/NetworkVillage_eng.gmd')
     kind = {k: net[v] for k, v in KIND.items()}
     camp = next(x for x in gmd_path('table/HN_HunterTipsMsg_eng.gmd') if x == 'Base Camp')
@@ -127,7 +145,8 @@ def build(gmd_path, write, item, map_names, reachable):
             continue
         if not s:
             continue
-        fixed, random = pop_set(s)
+        fixed, random, places = pop_set(s)
+        spot = build_maps.Map(m, lambda cls, name, path=path: resource(path, cls, name))
         ranks = []
         for stem, label in RANKS:
             if (m, stem) not in reachable:
@@ -143,14 +162,16 @@ def build(gmd_path, write, item, map_names, reachable):
                 aname = camp if a == 0 else f'Area {a}'
                 for r in fixed[a]:
                     li, k = struct.unpack_from('<I', r, 0)[0], r[30]
-                    if k in kind and li < len(t1):
-                        points.append({'kind': kind[k], 'items': named(t1[li])})
+                    if k in kind and li < len(t1) and r[31] != COMET:
+                        x, z = struct.unpack_from('<f4xf', r, 4)
+                        points.append({'kind': kind[k], 'items': named(t1[li]), 'at': [spot.at(a, x, z)]})
                         flat += [(i, map_names.get(m, f'Map {m}'), label, aname, kind[k], q, p) for i, q, p in t1[li]]
-                for outcomes in random[a]:
+                for outcomes, where in zip(random[a], places[a]):
                     # The outcomes in the ROM's order (mhgu.db calls the first one normal, the rest rare).
                     ch = [{'chance': o[0], 'items': named(t2[o[1]])} for o in outcomes if o[4] in kind and o[1] < len(t2)]
                     if ch:
-                        points.append({'kind': kind[outcomes[0][4]], 'random': True, 'outcomes': ch})
+                        points.append({'kind': kind[outcomes[0][4]], 'random': True, 'outcomes': ch,
+                                       'at': [spot.at(a, x, z) for x, z in where]})
                         for o in outcomes:
                             if o[4] in kind and o[1] < len(t2):
                                 flat += [(i, map_names.get(m, f'Map {m}'), label, aname,
@@ -173,8 +194,10 @@ def build(gmd_path, write, item, map_names, reachable):
                 ar = {'area': a, 'name': camp if a == 0 else f'Area {a}', 'points': []}
                 r['areas'].append(ar)
                 r['areas'].sort(key=lambda x: x['area'])
-            ar['points'].append({'kind': 'Fishing', 'baits': [{'bait': b, 'items': [[item[i], 1, p] for i, p in l]}
-                                                              for b, l in pools]})
+            p = {'kind': 'Fishing', 'baits': [{'bait': b, 'items': [[item[i], 1, p] for i, p in l]} for b, l in pools]}
+            if where := spot.fishing(a):
+                p['at'] = where
+            ar['points'].append(p)
             flat += [(i, map_names.get(m, f'Map {m}'), label, ar['name'], f'Fishing · {b}', 1, p)
                      for b, l in pools for i, p in l]
         if ranks:
