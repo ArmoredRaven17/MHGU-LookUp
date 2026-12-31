@@ -40,10 +40,15 @@ WITH_SMALL = {'Cephadrome', 'Hermitaur', 'Ceanataur'}
 SHARED = [{'Tetsucabra', 'Zamtrios'}, {'Hermitaur', 'Ceanataur'}, {'Akantor', 'Ukanlos'}, {'Ludroth', 'Uroktor'},
           {'Kushala', 'Chameleos', 'Teostra'}]
 
+HERBS = {'Ivy', 'Sap Plant', 'Felvine', 'Gloamgrass Root', 'Hot Pepper', 'King Cactus', 'Dosbiscus', 'Heftcorn',
+         'Stargazer Flower', 'Prismatic Dandelion', 'Dragonvine', 'Tough Dragonvine'}      # Raven: with the herbs
+
 
 def part(section, name):
     """The part of a section an item's name puts it in."""
     if section == 'Plants and Shrooms':
+        if name in HERBS:
+            return 'Herbs'
         for p, words in (('Herbs', r'Herb$'), ('Shrooms', r'shroom|stool'), ('Berries', r'berry'), ('Seeds', r'Seed$'),
                          ('Woods', r'wood$')):
             if re.search(words, name, re.I):
@@ -103,6 +108,8 @@ def assign(items, monsters, drops):
             section, p = 'Special Crafting Mats', EVENT
         elif i['name'] == 'Bird Wyvern Fang':
             section, p = 'Bones', 'Fangs'
+        elif i['name'] == 'Scatternut':
+            section, p = 'Ammo and Coatings', 'Ammo'      # Raven
         elif section == 'Ammo and Coatings':
             p = 'Coatings' if i['name'] == 'Empty Phial' or i['name'].split(' Lv')[0].endswith('Coating') else 'Ammo'
         elif section == 'Monster Specific Materials':
