@@ -129,12 +129,16 @@ def pop_set(s):
     return fixed, random, places
 
 
+def camp_name(gmd_path):
+    return next(x for x in gmd_path('table/HN_HunterTipsMsg_eng.gmd') if x == 'Base Camp')
+
+
 def build(gmd_path, write, item, map_names, reachable):
     """reachable: the (map, rank file) pairs some quest uses -- a map's other rank files are never loaded."""
     import build_maps
     net = gmd_path('GUI/06_msg/NetworkVillage_eng.gmd')
     kind = {k: net[v] for k, v in KIND.items()}
-    camp = next(x for x in gmd_path('table/HN_HunterTipsMsg_eng.gmd') if x == 'Base Camp')
+    camp = camp_name(gmd_path)
     out, flat = [], []                               # flat: (item id, locale, rank, area, kind, quantity, percent)
     fish = fishing(item)
     for m in range(1, 27):

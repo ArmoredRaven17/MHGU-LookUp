@@ -70,6 +70,9 @@ class Map:
         return [self.at(a, x, z) for _, x, _, z, t in rows if t == FISHING]
 
 
+SHARED = {'m10a00dn': 'm09a00dn'}               # V. Slayground's camp has the Arena's: both area records name it
+
+
 def images(out_root, tmp, gathering):
     """The drawing of every listed locale, and of every area that is listed for it."""
     from PIL import Image
@@ -80,9 +83,10 @@ def images(out_root, tmp, gathering):
     for g in gathering:
         m = g['map']
         want['map_%02ddn' % m] = 'm%02d.png' % m
-        for a in {a['area'] for r in g['ranks'] for a in r['areas']}:
+        for a in {0} | {a['area'] for r in g['ranks'] for a in r['areas']}:      # the base camp even with no points
             want['m%02da%02ddn' % (m, a)] = 'm%02da%02d.png' % (m, a)
     for tex, png in want.items():
+        tex = SHARED.get(tex, tex)
         path = os.path.join(tmp, tex + '.tex')
         shutil.copy(TEX % tex, path)
         im = Image.open(buildlib.tex_to_dds(path)).convert('RGBA')
