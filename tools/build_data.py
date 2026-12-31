@@ -38,6 +38,7 @@ Sources, per file:
 - ../maps/*.png   the game's drawing of each locale and area: see tools/build_maps.py.
 - sources.json  where every item comes from: see tools/build_sources.py.
 - canteen.json  the Canteen's ingredients, dishes, effects and sauces: see tools/build_canteen.py.
+- awards.json   the Guild Card's Awards and how each is earned, ../icons/award/*.png: see tools/build_awards.py.
 - equipment.json  the armor and weapons made from each monster: see tools/build_equipment.py.
 - items.json    eng/table/itemData_eng.gmd (2 strings per item: name, description); the jewels are in
                 decorations.json instead.
@@ -422,6 +423,20 @@ def equipment():
     build_equipment.build(gmd, rows, write, read('monsters.json')['monsters'], read('armor.json'), classes)
 
 
+# ── Awards ──────────────────────────────────────────────────────────────────────────────────
+def awards():
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import build_awards
+    import questdata                                         # the quest files (build_quests put its folder on the path)
+
+    def read(name):
+        with open(os.path.join(OUT, name), encoding='utf8') as f:
+            return json.load(f)
+    build_awards.build(gmd, write, read('quests.json'), {q['mQuestNo']: q for q in questdata.real_quests()},
+                       {m['id']: m['name'] for m in read('monsters.json')['monsters']}, read('arts.json'),
+                       os.path.join(OUT, '..'))
+
+
 # ── Canteen ─────────────────────────────────────────────────────────────────────────────────
 def canteen():
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -485,6 +500,7 @@ if __name__ == '__main__':
     equipment()
     reachable, rewarded = quests(names)
     arts()
+    awards()
     gathered = gathering(reachable)
     maps()
     sources(names, gathered, rewarded)
