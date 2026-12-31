@@ -9,9 +9,8 @@ quests    the quests that ask for the item: cQuestData mIsClearParam_1 5 = deliv
           Why is not read; the number the text gives the player is the one kept.
 requests  the items a villager asks for: rTradeDeliveryList (see build_canteen.py), 13 records, each one named by a
           condition (tag 0x29) of that villager's talk script. `ingredient` is the Canteen ingredient it unlocks.
-points    [points each, [category, ...]]: the material points the item is worth and the materials it counts as.
-          table/itemData.itm, 44-byte rows: +27 u8 the points, +28 eight u16 itemCategoryTypeData ids. Only the
-          categories some armor or weapon cost asks for are kept.
+What it counts as when a cost asks for a Material Type is the item's own data (items.json's types and value); every type a
+cost asks for is checked to have an item that pays it.
 """
 import re
 import struct
@@ -30,8 +29,8 @@ def asked(text):
     return WORDS.get(m[1]) or int(m[1])
 
 
-def build(gmd, write, quests, files, items, canteen, categories, costs, rom):
-    """quests: quests.json's list; files: the quest files' records; items: items.json's; categories: {id: name};
+def build(gmd, write, quests, files, items, canteen, costs):
+    """quests: quests.json's list; files: the quest files' records; items: items.json's;
     costs: every material list of the armor and weapons."""
     listed = {i['id'] for i in items}
     paw_pass = next(i['id'] for i in items if i['name'] == 'Paw Pass Ticket')
@@ -75,16 +74,9 @@ def build(gmd, write, quests, files, items, canteen, categories, costs, rom):
             use(x).setdefault('requests', []).append(e)
 
     spent = {m[0] for mats in costs for m in mats if len(m) > 2}
-    itm = open(rom + 'table/itemData.itm', 'rb').read()
-    for i in range(struct.unpack_from('<I', itm, 4)[0]):
-        r = itm[8 + 44 * i: 8 + 44 * (i + 1)]
-        kinds = [categories[c] for c in struct.unpack_from('<8H', r, 28) if c and categories[c] in spent]
-        if i in listed and kinds:
-            assert r[27], i
-            use(i)['points'] = {'each': r[27], 'kinds': list(dict.fromkeys(kinds))}
     assert not {i for i in out if i not in listed}, [i for i in out if i not in listed]
-    counted = {k for i in out.values() for k in i.get('points', {}).get('kinds', [])}
-    assert counted == spent, spent - counted
+    counted = {k for i in items for k in i.get('types', [])}
+    assert spent <= counted, spent - counted
     write('item-uses.json', {str(i): out[i] for i in sorted(out)})
     print('  items asked for by quests', sum('quests' in u for u in out.values()), 'by villagers',
-          sum('requests' in u for u in out.values()), 'worth points', sum('points' in u for u in out.values()))
+          sum('requests' in u for u in out.values()))

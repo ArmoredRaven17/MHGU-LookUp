@@ -298,14 +298,17 @@ def build(gmd, write, quests, files, monsters, arts, out_root):
     say(130, 'Collect all 45 ingredients for the ', {'text': 'Canteen', 'to': 'canteen'}, '.')
     say(45, 'Get the maximum number of trade carts.')
     say(46, 'Open trade with every market.')
-    say(47, 'Collect 4 of Moofy\'s costumes.')
+    # The costumes sold only as downloaded extras (3, 28, 35, 36, 39) are skipped by the checks (0x5234ec, 0x523470,
+    # 0x523568), so 5 of Moofy's costumes and 30 of Poogie's can count.
+    extra = ' Downloaded costumes don\'t count.'
+    say(47, 'Collect 4 of Moofy\'s costumes.' + extra)
     say(48, 'See Moofy do something a little unusual. It happens at certain spots in Bherna.')
     for n, v in ((69, 'Kokoto'), (84, 'Pokke'), (99, 'Yukumo')):
         say(n, f'See Poogie do something a little unusual in {v}. It happens at certain spots in the village.')
-    say(68, 'Collect 10 Poogie costumes.')
-    say(83, 'Collect 20 Poogie costumes.')
-    say(98, 'Collect all 28 Poogie costumes.')
-    say(131, 'Collect every Poogie and Moofy costume.')
+    say(68, 'Collect 10 Poogie costumes.' + extra)
+    say(83, 'Collect 20 Poogie costumes.' + extra)
+    say(98, 'Collect 28 Poogie costumes.' + extra)
+    say(131, 'Collect every Poogie and Moofy costume.' + extra)
     say(49, 'Get 10 items from the Moofahs in Bherna.')
     say(58, 'Pull out the Hero\'s Blade in Kokoto.')
     say(88, 'Talk to everyone at the footbath in Yukumo.')

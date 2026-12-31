@@ -452,7 +452,7 @@ def item_uses():
         for w in read(f"weapons/{c['id']}.json")['weapons']:
             costs += [r['mats'] for r in w.get('create') or []] + [lv.get('cost') or [] for lv in w['levels']]
     build_item_uses.build(gmd, write, read('quests.json'), {q['mQuestNo']: q for q in questdata.real_quests()},
-                          read('items.json'), read('canteen.json'), point_categories(), costs, ROM)
+                          read('items.json'), read('canteen.json'), costs)
 
 
 # ── Canteen ─────────────────────────────────────────────────────────────────────────────────
@@ -487,7 +487,11 @@ def icons():
 # ── Items ───────────────────────────────────────────────────────────────────────────────────
 def items(skip=()):
     s = gmd('itemData_eng.gmd')
-    itm = open(ROM + 'table/itemData.itm', 'rb').read()      # 44-byte rows: +6 carry, +19 sell, +23 buy
+    # 44-byte rows: +6 carry, +7 u32 the game's sort number (no two items share one), +19 sell, +23 buy, +27 u8 the Value
+    # as a material, +28 eight u16 Material Types (both are the game's words: LbHelp_eng 34, EqMakeMsg_eng 154 / 155).
+    itm = open(ROM + 'table/itemData.itm', 'rb').read()
+    types = point_categories()
+    order = {}
     shop = open(ROM + 'table/shopList00.slt', 'rb').read()   # the items the shop sells (see build_sources.py)
     sold = {struct.unpack_from('<I', shop, 12 + 16 * k)[0] for k in range(struct.unpack_from('<I', shop, 4)[0])}
     out, seen = [], set()
@@ -507,7 +511,14 @@ def items(skip=()):
              'sell': struct.unpack_from('<I', r, 19)[0]}
         if i in sold:                      # every item has a buy value in the table; only a shop item is bought
             e['buy'] = struct.unpack_from('<I', r, 23)[0]
+        kinds = list(dict.fromkeys(types[c] for c in struct.unpack_from('<8H', r, 28) if c))
+        if kinds:
+            assert r[27], i
+            e['value'], e['types'] = r[27], kinds
+        order[i] = struct.unpack_from('<I', r, 7)[0]
         out.append(e)
+    assert len(set(order.values())) == len(order)
+    out.sort(key=lambda e: order[e['id']])  # the game's own sort order
     write('items.json', out)
     print('  items', len(out))
 
