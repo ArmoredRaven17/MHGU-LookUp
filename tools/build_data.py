@@ -486,6 +486,12 @@ def icons():
 
 # ── Items ───────────────────────────────────────────────────────────────────────────────────
 def items(skip=()):
+    import build_item_sections
+
+    def read(name):
+        with open(os.path.join(OUT, name), encoding='utf8') as f:
+            return json.load(f)
+
     s = gmd('itemData_eng.gmd')
     # 44-byte rows: +6 carry, +7 u32 the game's sort number (no two items share one), +19 sell, +23 buy, +27 u8 the Value
     # as a material, +28 eight u16 Material Types (both are the game's words: LbHelp_eng 34, EqMakeMsg_eng 154 / 155).
@@ -518,7 +524,9 @@ def items(skip=()):
         order[i] = struct.unpack_from('<I', r, 7)[0]
         out.append(e)
     assert len(set(order.values())) == len(order)
-    out.sort(key=lambda e: order[e['id']])  # the game's own sort order
+    out.sort(key=lambda e: order[e['id']])  # the game's own sort order, which the sections' ranges run over
+    drops = {int(k): {s[1] for s in v if s[0] == 'Monster'} for k, v in read('sources.json').items()}
+    out = build_item_sections.assign(out, [(m['id'], m['name']) for m in read('monsters.json')['monsters']], drops)
     write('items.json', out)
     print('  items', len(out))
 
