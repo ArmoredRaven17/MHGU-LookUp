@@ -39,6 +39,7 @@ Sources, per file:
 - sources.json  where every item comes from: see tools/build_sources.py.
 - canteen.json  the Canteen's ingredients, dishes, effects and sauces: see tools/build_canteen.py.
 - awards.json   the Guild Card's Awards and how each is earned, ../icons/award/*.png: see tools/build_awards.py.
+- item-uses.json   the quests, villagers and material-point costs that take an item: see tools/build_item_uses.py.
 - equipment.json  the armor and weapons made from each monster: see tools/build_equipment.py.
 - items.json    eng/table/itemData_eng.gmd (2 strings per item: name, description); the jewels are in
                 decorations.json instead.
@@ -437,6 +438,23 @@ def awards():
                        os.path.join(OUT, '..'))
 
 
+# ── What items are used for ─────────────────────────────────────────────────────────────────
+def item_uses():
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import build_item_uses
+    import questdata
+
+    def read(name):
+        with open(os.path.join(OUT, name), encoding='utf8') as f:
+            return json.load(f)
+    costs = [mats for a in read('armor.json') for mats in [p.get('create', []) for p in a['pieces']] + a['upgrades']]
+    for c in read('weapons.json')['classes']:
+        for w in read(f"weapons/{c['id']}.json")['weapons']:
+            costs += [r['mats'] for r in w.get('create') or []] + [lv.get('cost') or [] for lv in w['levels']]
+    build_item_uses.build(gmd, write, read('quests.json'), {q['mQuestNo']: q for q in questdata.real_quests()},
+                          read('items.json'), read('canteen.json'), point_categories(), costs, ROM)
+
+
 # ── Canteen ─────────────────────────────────────────────────────────────────────────────────
 def canteen():
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -508,3 +526,4 @@ if __name__ == '__main__':
     palico()
     icons()
     items(decorations())
+    item_uses()
