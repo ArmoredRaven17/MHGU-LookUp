@@ -45,6 +45,7 @@ Sources, per file:
 - awards.json   the Guild Card's Awards and how each is earned, ../icons/award/*.png: see tools/build_awards.py.
 - pet-costumes.json  Moofy's and Poogie's costumes and how each is obtained: see tools/build_pets.py.
 - veggie-elder.json  the Veggie Elder's trades, presents and places: see tools/build_veggie_elder.py.
+- ranch.json   the Palico Dojo, the Meownster Hunters and the Trader: see tools/build_ranch.py.
 - item-uses.json   the quests, villagers and material-point costs that take an item: see tools/build_item_uses.py.
 - equipment.json  the armor and weapons made from each monster: see tools/build_equipment.py.
 - items.json    eng/table/itemData_eng.gmd (2 strings per item: name, description); the jewels are in
@@ -468,6 +469,14 @@ def veggie_elder():
         build_veggie_elder.build(write, json.load(f))
 
 
+# ── The Palico Ranch ────────────────────────────────────────────────────────────────────────
+def ranch():
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import build_ranch
+    with open(os.path.join(OUT, 'quests.json'), encoding='utf8') as f:     # written by quests() above
+        build_ranch.build(gmd, write, json.load(f))
+
+
 # ── What items are used for ─────────────────────────────────────────────────────────────────
 def item_uses():
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -570,6 +579,7 @@ if __name__ == '__main__':
     awards()
     pets()
     veggie_elder()
+    ranch()
     gathered = gathering(reachable)
     maps()
     sources(names, gathered, rewarded)
