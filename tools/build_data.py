@@ -18,6 +18,7 @@ Sources, per file:
                 full text); tier id = the row of table/hunterArtsData.hta. Which weapon an Art belongs
                 to is NOT read yet.
 - weapons.json, weapons/wNN.json   read from the weapon tables: see tools/build_weapons.py.
+- weapon-info.json  the sharpness, arrow, shell, ammo, recoil and reload sheets: see tools/build_weapon_info.py.
 - armor.json    the armor tables (layouts from the Collection Tracker's build-armor-data.mjs) with the
                 names from eng/table/armorSeriesData_eng.gmd: see armor() below.
 - decorations.json  table/decoData.deco (5-byte rows: slots, skill tree, points, second tree, signed
@@ -183,6 +184,8 @@ def weapons():
     build_weapons.build(gmd, rows, write, item_names(), point_categories())
     import build_horn_songs
     build_horn_songs.build(gmd, rows, write, os.path.join(OUT, '..'))
+    import build_weapon_info
+    build_weapon_info.build(gmd, rows, write)
 
 
 # ── Armor ───────────────────────────────────────────────────────────────────────────────────
