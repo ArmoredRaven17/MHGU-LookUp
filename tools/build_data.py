@@ -44,6 +44,7 @@ Sources, per file:
 - canteen.json  the Canteen's ingredients, dishes, effects and sauces: see tools/build_canteen.py.
 - awards.json   the Guild Card's Awards and how each is earned, ../icons/award/*.png: see tools/build_awards.py.
 - pet-costumes.json  Moofy's and Poogie's costumes and how each is obtained: see tools/build_pets.py.
+- veggie-elder.json  the Veggie Elder's trades, presents and places: see tools/build_veggie_elder.py.
 - item-uses.json   the quests, villagers and material-point costs that take an item: see tools/build_item_uses.py.
 - equipment.json  the armor and weapons made from each monster: see tools/build_equipment.py.
 - items.json    eng/table/itemData_eng.gmd (2 strings per item: name, description); the jewels are in
@@ -459,6 +460,14 @@ def pets():
         build_pets.build(gmd, write, {q['id']: q for q in json.load(f)})
 
 
+# ── The Veggie Elder ────────────────────────────────────────────────────────────────────────
+def veggie_elder():
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import build_veggie_elder
+    with open(os.path.join(OUT, 'quests.json'), encoding='utf8') as f:     # written by quests() above
+        build_veggie_elder.build(write, json.load(f))
+
+
 # ── What items are used for ─────────────────────────────────────────────────────────────────
 def item_uses():
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -560,6 +569,7 @@ if __name__ == '__main__':
     arts()
     awards()
     pets()
+    veggie_elder()
     gathered = gathering(reachable)
     maps()
     sources(names, gathered, rewarded)
