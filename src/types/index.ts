@@ -142,6 +142,7 @@ export interface Item {
   name: string
   desc: string
   carry: number
+  rarity: number
   buy?: number          // only for an item the shop sells
   sell: number
 }

@@ -502,7 +502,7 @@ def items(skip=()):
             return json.load(f)
 
     s = gmd('itemData_eng.gmd')
-    # 44-byte rows: +6 carry, +7 u32 the game's sort number (no two items share one), +19 sell, +23 buy, +27 u8 the Value
+    # 44-byte rows: +5 rarity - 1, +6 carry, +7 u32 the game's sort number (no two items share one), +19 sell, +23 buy, +27 u8 the Value
     # as a material, +28 eight u16 Material Types (both are the game's words: LbHelp_eng 34, EqMakeMsg_eng 154 / 155).
     itm = open(ROM + 'table/itemData.itm', 'rb').read()
     types = point_categories()
@@ -522,7 +522,7 @@ def items(skip=()):
             continue                       # the same item twice (the ammo appears once per gun kind)
         seen.add((name, desc))
         r = itm[8 + 44 * i: 8 + 44 * (i + 1)]
-        e = {'id': i, 'name': name, 'desc': desc, 'carry': r[6],
+        e = {'id': i, 'name': name, 'desc': desc, 'rarity': r[5] + 1, 'carry': r[6],
              'sell': struct.unpack_from('<I', r, 19)[0]}
         if i in sold:                      # every item has a buy value in the table; only a shop item is bought
             e['buy'] = struct.unpack_from('<I', r, 23)[0]
