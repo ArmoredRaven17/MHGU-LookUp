@@ -29,7 +29,8 @@ Sources, per file:
                 carrying its own source notes): hit zones as its Hit Zones panel shows them (see
                 tools/build_hitzones.py: the .dtt tables and part records, the state rules the viewer read from
                 the ROM, Raven's slot and part names from its zone-review.json / part-review.json), quest levels
-                from the quest files, class names from monsterName_eng. NOT from the ROM: the slot, part and
+                from the quest files, enrage, ailments and traps from its tune files (tools/build_monster_stats.py),
+                class names from monsterName_eng. NOT from the ROM: the slot, part and
                 state names (the ROM has no part-name table), the monster -> class
                 assignment (authored there, checked against the Quest Randomizer) and the id -> name join
                 (mhgu.db; every name is the game's own text somewhere -- the Hub list, items, titles).
@@ -343,6 +344,8 @@ def monsters():
     import build_rewards
     rewards = build_rewards.build({m['id'] for m in mons if m['name']}, item_names(),
                                   lambda no: (gmd_path(f'quest/questData/questData_{no:07d}_eng.gmd') or [''])[0])
+    import build_monster_stats, build_quests
+    stats = build_monster_stats.build(build_quests.STATUS)
     classes, levels = load('monster-classes.json')['classes'], load('quest-levels.json')
     level_names = levels['levelNames']
     out = []
@@ -357,6 +360,7 @@ def monsters():
             e['hz'] = z
         if m['id'] in rewards:
             e['rewards'] = rewards[m['id']]
+        e.update(stats.get(m['id'], {}))
         out.append(e)
     # The Monster Viewer's own order (Raven, 2026-11-14: "Organize monsters in the same order they appear in the
     # viewer"): `out` keeps its monsters.json order (the page sorts by position within each class), and a part-review `listAfter` moves a monster directly below

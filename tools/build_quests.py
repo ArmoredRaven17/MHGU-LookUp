@@ -139,13 +139,20 @@ def quest_stats():
 
 
 def slot_stats(s):
-    """What the page shows (Raven, 2026-11-14: HP with its range, Atk / Def multipliers, status thresholds, stagger)."""
+    """What the page shows (Raven, 2026-11-14: HP with its range, Atk / Def multipliers, status thresholds, stagger;
+    the size as in the MHFU LookUp, 2027-01-01)."""
     m, hp = s['multipliers'], [r['hp'] for r in s.get('hp_range') or []] or [s['hp']]
     return {'hp': s['hp'], 'hpMin': min(hp), 'hpMax': max(hp), 'atk': m['attack'], 'def': m['defense'],
-            'stagger': m['part_durability'],
+            'stagger': m['part_durability'], 'size': size_range(s['size']),
             'status': [[label, *status_ism(s['blocks'][k], m['status'] if k in ('poison', 'sleep', 'paralysis', 'blast')
                                              else m[k], s['thresholds'][k])]
                        for k, label in STATUS if (s.get('blocks') or {}).get(k) and s['thresholds'].get(k)]}
+
+
+def size_range(size):
+    """[smallest, largest] percent the quest can roll: its size table's ends, or the one size it sets."""
+    sizes = [x for x, weight in size['table'] if weight] if 'table' in size else [size['value']]
+    return [round(100 * f(sizes)) for f in (min, max)]
 
 
 def status_ism(block, m, ladder):
