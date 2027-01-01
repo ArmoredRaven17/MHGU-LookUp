@@ -17,8 +17,11 @@ Each source is [kind, where, detail, percent]. Read from the ROM:
   breaks (0x3a661c, table 0x1623f46); a break's body part is in the monster's rEnemyDtBaseParts (build_rewards.py).
   Located against mhgu.db (capture and break lists).
 - Combining: table/itemPreData.itp (24-byte rows: u16 index, u32 ingredient, u32 ingredient, u32 result, u8 success
-  percent, u8 amount type -> table/itemPreTypeData.ipt). All 183 recipes and rates match mhgu.db; the amount
-  types do not line up with mhgu.db's amounts and are not shown yet.
+  percent, u8 amount type = the row of table/itemPreTypeData.ipt). All 183 recipes and rates match mhgu.db.
+  How many a combination makes (2027-01-01): an .ipt row is [u8 smallest, 6 x u8 percent, u8 largest]; the game rolls
+  0..99 against the percents for smallest + 0, + 1, ... (0x1940f4), and its combining menu shows the one number, or
+  '%d-%d' when smallest and largest differ (0x5cd8a4). The percents of every row add up to 100 and end at the largest.
+  mhgu.db's amounts are not the game's: each is (amount type & 3) + 1.
 - Shop: table/shopList00.slt (shopList01.slt is identical): f32 1.0, u32 count, 16-byte rows [u32 index, u32 item,
   u32 unlock kind, u32 unlock value] (kind 0 = from the start; the other kinds are not read). Price: itemData.itm
   u32 +23 (buy; +19 sell, +6 carry limit -- each matches mhgu.db on all 2,866 items).
@@ -81,12 +84,20 @@ def bui_records(d):
 def combinations():
     d = open(ROM + 'table/itemPreData.itp', 'rb').read()
     n = struct.unpack_from('<I', d, 4)[0]
+    amounts = open(ROM + 'table/itemPreTypeData.ipt', 'rb').read()
     out = []
     for i in range(n):
         r = d[8 + 24 * i: 8 + 24 * (i + 1)]
         _, a, b, res = struct.unpack_from('<HIII', r, 0)
-        out.append((a, b, res, r[14]))
+        row = amounts[8 + 8 * r[15]: 16 + 8 * r[15]]
+        assert sum(row[1:7]) == 100 and row[7] == row[0] + max(k for k in range(6) if row[1 + k]), (i, row)
+        out.append((a, b, res, r[14], [row[0], row[7]]))
     return out
+
+
+def combo_list(combos, item_name):
+    return [{'a': item_name[a], 'b': item_name[b], 'result': item_name[r], 'rate': p, 'qty': q, 'ids': [a, b, r]}
+            for a, b, r, p, q in combos]
 
 
 GROUP_NAMES = {'carve': 'Carve', 'tail': 'Tail Carve', 'mine': 'Mine', 'shiny': 'Shiny Drop', 'gather': 'Gather',
@@ -97,9 +108,8 @@ def build(write, monster_names, gathering, quests, item_name, rewards=None):
     src = {}
     add = lambda item, s: src.setdefault(item, []).append(s)
     combos = combinations()
-    write('combos.json', [{'a': item_name[a], 'b': item_name[b], 'result': item_name[r], 'rate': p,
-                           'ids': [a, b, r]} for a, b, r, p in combos])
-    for a, b, r, p in combos:
+    write('combos.json', combo_list(combos, item_name))
+    for a, b, r, p, _ in combos:
         add(r, ['Combining', f'{item_name[a]} + {item_name[b]}', 'Combine', p])
     itm = open(ROM + 'table/itemData.itm', 'rb').read()
     shop = open(ROM + 'table/shopList00.slt', 'rb').read()
