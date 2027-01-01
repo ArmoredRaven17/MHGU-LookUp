@@ -1,11 +1,16 @@
 """Where a locale's areas can be clicked on the game's map drawings -> public/data/map-areas.json. Called by
 build_data.py after the drawings are exported (build_maps.images).
 
-[{map, areas: [{area, name, shape, label, exits}]}], in the drawings' own pixels (0..256):
+[{map, areas: [{area, name, shape, label, exits, secret}]}], in the drawings' own pixels (0..256):
 - shape: the area's outline on the whole locale's drawing, an SVG path (holes filled, one drawn pixel wider so the black
   outline counts); label: [x, y, w, h] of its number there, the tent for a base camp. Neither for an area the whole
   drawing leaves out (build_maps.UNDRAWN).
 - exits: [area, x, y, w, h] for each number (or tent) at an exit on the area's own drawing.
+- secret: true on a secret area that is an area of its own: no exit leads into it, a hunter only ever starts in it.
+  Where the secret area is a ledge in an ordinary area, its points are marked instead (build_gathering.py). The start-area chooser 0x3ad050 sets sQuest mFlgStartSecret when the area it
+  draws is the first of the map's second start list (the table at main.data 0x174cb00: 12 bytes a map, three pointers
+  to lists of [u8 weight, u8 area] ending 0xff), on the maps whose bit is set in the constant at 0x3ad234. Verdant
+  Hills and the Jungle have none. Traced for mh-rom-tools (gu/build/build_quests.py, Start).
 
 The game keeps none of this as data, the numbers are painted. They are read from the drawings, not placed by hand:
 - Every number is the same exact shape in one exact grey, so a digit is recognised by comparing its pixels with one
@@ -28,6 +33,9 @@ GLYPHS = [                                        # (drawing, x, y) of one examp
     *(('m01', x, y, n) for x, y, n in [(142, 228, 0), (6, 68, 1), (72, 126, 2), (100, 180, 3), (162, 74, 4), (176, 8, 5),
                                        (14, 10, 6), (206, 132, 7), (232, 46, 8), (236, 152, 9), (20, 172, 'camp')]),
     ('m01a09', 22, 78, 0), ('m01a09', 12, 78, 1), ('m02', 88, 232, 'camp'), ('m26a01', 218, 144, 'camp')]
+START_TABLE, DATA = 0x174cb00, 0x1728000          # main.data, and the address the file starts at
+SECRET_MAPS = 0x3ad234                            # main.text: movw r0, #..; movt r0, #..
+EXEFS = 'C:/MHGU-ROM/exefs/'
 UNNUMBERED = {(16, 1): {CAMP}}                    # exits the drawing does not mark
 
 
@@ -168,6 +176,39 @@ def area_shapes(reader, name, numbers, spot, info, places):
     return {a: nd.binary_dilation(nd.binary_fill_holes(m)) for a, m in out.items()}
 
 
+def secret_areas():
+    """{map: its secret area}."""
+    with open(EXEFS + 'main.data', 'rb') as f:
+        data = f.read()
+    with open(EXEFS + 'main.text', 'rb') as f:
+        movw, movt = struct.unpack_from('<II', f.read(), SECRET_MAPS)
+    assert movw >> 20 == 0xe30 and movt >> 20 == 0xe34, (hex(movw), hex(movt))
+    mask = (movt >> 4 & 0xf000 | movt & 0xfff) << 16 | movw >> 4 & 0xf000 | movw & 0xfff
+    lists = {m: struct.unpack_from('<I', data, START_TABLE - DATA + 12 * m + 4)[0] for m in range(28)}
+    assert {m for m, at in lists.items() if at} == {m for m in range(28) if mask >> m & 1}
+    out = {}
+    for m, at in lists.items():
+        if at:
+            _, area, end = data[at - DATA:at - DATA + 3]
+            assert end == 0xff, m                 # a single area
+            out[m] = area
+    return out
+
+
+def secret_places(m, resource):
+    """(area, None) when the locale's secret area is an area of its own; (area, (x, y, z)) when it is a ledge in an ordinary
+    area, with the place a hunter starts at (rStageInfoSet +8, three f32); (None, None) when it has none."""
+    area = secret_areas().get(m)
+    if area is None:
+        return None, None
+    sis = lambda a: resource('rStageInfoSet', 'm%02da%02dd-info' % (m, a))
+    a, entered = 0, False
+    while (s := sis(a)):
+        entered |= a != area and any(d == area for d, _, _ in rows(s)[1])
+        a += 1
+    return area, struct.unpack_from('<3f', sis(area), 8) if entered else None
+
+
 def build(folder, write, gathering, camp, resource, stage):
     reader = Reader(folder)
     result = []
@@ -183,6 +224,7 @@ def build(folder, write, gathering, camp, resource, stage):
         places = [(a['area'], at) for r in g['ranks'] for a in r['areas'] for p in a['points'] for at in p.get('at', [])]
         shapes = area_shapes(reader, name, numbers, spot, info, places)
         assert sorted(shapes) == drawn, (g['name'], sorted(shapes))
+        secret, ledge = secret_places(m, lambda cls, n: resource(stage % m, cls, n))
         areas = []
         for a in range(count):
             exits = [(d, b) for d, b in reader.numbers('%sa%02d' % (name, a)) if d != a]
@@ -192,6 +234,8 @@ def build(folder, write, gathering, camp, resource, stage):
             if a in shapes:
                 e['shape'] = outline(shapes[a])
                 e['label'] = list(dict(numbers)[a])
+            if a == secret and ledge is None:
+                e['secret'] = True
             areas.append(e)
         result.append({'map': m, 'areas': areas})
     write('map-areas.json', result)

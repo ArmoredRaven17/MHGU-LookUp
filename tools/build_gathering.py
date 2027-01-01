@@ -18,8 +18,11 @@ rItemPopSet stage/mNNd/mNNd ('IPS'), +8 u32 area count, then three sections, eac
   its fragments on the ground (list: Burned Husk; quest 730's text says as much). Every 0x26 is a 0xfe object but
   Jungle Area 2's, marked 0: it is no gathering point either, so model 0x26 is skipped.
   Area 0 is the base camp ('Base Camp', eng/table/HN_HunterTipsMsg_eng.gmd). mhgu.db's 'Secret' points are
-  ordinary records of a numbered area here (Jurassic Frontier 8, Arctic Ridge 9, Misty Peaks 3, ...): the ROM
-  has no secret-area marker, so the area number is shown.
+  ordinary records of a numbered area here (Jurassic Frontier 8, Arctic Ridge 9, Misty Peaks 3, ...): these
+  files have no secret-area marker, so the area number is shown here. The executable
+  marks a locale's secret area (build_map_areas.secret_areas). In four locales it is an area of its own; in nine it is a
+  ledge in an ordinary area, and the three points around the place a hunter starts at there get `secret: true`: they lie
+  within 910 units of it, every other point of those areas over 1300 away. They are mhgu.db's 'Secret' rows exactly.
   section 2 at +0x34 + hdr[0x18]: per area, per random point, its candidate places: 28-byte records, +0 three f32
   position. When the quest is set up the point gets one of them at random, all equally likely, and then one of its
   outcomes by their percentages (0x31a514).
@@ -46,6 +49,7 @@ import struct, sys
 sys.path.insert(0, 'C:/MHGU-RE/offline/decode/lib')
 import mh                                         # noqa: E402
 
+LEDGE = 1100                                        # how far a secret ledge's points can be from its start
 STAGE = 'C:/MHGU-ROM/romfs/nativeNX/loc/arc/stage/map_com/m%02d.arc'
 RANKS = [('low', 'Low Rank'), ('high', 'High Rank'), ('g', 'G Rank')]
 KIND = {0: 79, 2: 75, 3: 76, 20: 79, 22: 79}       # kind -> NetworkVillage_eng.gmd string (20 wood, 22 a honey ledge)
@@ -135,7 +139,7 @@ def camp_name(gmd_path):
 
 def build(gmd_path, write, item, map_names, reachable):
     """reachable: the (map, rank file) pairs some quest uses -- a map's other rank files are never loaded."""
-    import build_maps
+    import build_map_areas, build_maps, math
     net = gmd_path('GUI/06_msg/NetworkVillage_eng.gmd')
     kind = {k: net[v] for k, v in KIND.items()}
     camp = camp_name(gmd_path)
@@ -151,6 +155,7 @@ def build(gmd_path, write, item, map_names, reachable):
             continue
         fixed, random, places = pop_set(s)
         spot = build_maps.Map(m, lambda cls, name, path=path: resource(path, cls, name))
+        secret, ledge = build_map_areas.secret_places(m, lambda cls, name, path=path: resource(path, cls, name))
         ranks = []
         for stem, label in RANKS:
             if (m, stem) not in reachable:
@@ -167,8 +172,10 @@ def build(gmd_path, write, item, map_names, reachable):
                 for r in fixed[a]:
                     li, k = struct.unpack_from('<I', r, 0)[0], r[30]
                     if k in kind and li < len(t1) and r[31] != COMET:
-                        x, z = struct.unpack_from('<f4xf', r, 4)
+                        x, y, z = struct.unpack_from('<3f', r, 4)
                         points.append({'kind': kind[k], 'items': named(t1[li]), 'at': [spot.at(a, x, z)]})
+                        if a == secret and ledge and math.dist((x, y, z), ledge) < LEDGE:
+                            points[-1]['secret'] = True
                         flat += [(i, map_names.get(m, f'Map {m}'), label, aname, kind[k], q, p) for i, q, p in t1[li]]
                 for outcomes, where in zip(random[a], places[a]):
                     # The outcomes in the ROM's order (mhgu.db calls the first one normal, the rest rare).
