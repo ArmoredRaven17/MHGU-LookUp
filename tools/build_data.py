@@ -10,7 +10,9 @@ Sources, per file:
                 eng/table/skillTypeData_eng.gmd (2 per skill tree), table/skillTypeData.skt (19-byte rows:
                 +0 tree id, +5 seven u16 skill ids, one per point threshold -20/-15/-10/+10/+15/+20/+25 --
                 the code constants at 0xdfb34), and the plain explanations written for MHGU Armor Skills
-                Explained (C:/MHGU-Extract/skills-ledger/plain/*.json).
+                Explained (C:/MHGU-Extract/skills-ledger/plain/*.json). NOT from the ROM: the labels the trees are
+                filtered by, which are Athena's Armor Set Search's (tools/skill_labels.json; Raven, 2027-01-01:
+                "Using Athena's ASS labels"). Its trees are the ROM's: the same names, each with the same point steps.
 - styles.json   eng/table/CommonMsg_eng.gmd: names 134-137 / 185-186, the short text 169-172 / 187-188,
                 the full text 129-132 / 183-184, the SP State text 189-194. Listed in the game's style
                 order (style byte 0 Guild, 1 Striker, 2 Aerial, 3 Adept, 4 Alchemy, 5 Valor).
@@ -89,6 +91,7 @@ def skills():
     for f in sorted(glob.glob(LEDGER + '/*.json')):
         for r in json.load(open(f, encoding='utf8')):
             plain[int(r['id'])] = r
+    labels = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'skill_labels.json'), encoding='utf8'))['labels']
     trees, in_tree = [], {}
     for r in rows('skillTypeData.skt', 19):
         tid = struct.unpack_from('<I', r, 0)[0]
@@ -102,7 +105,8 @@ def skills():
             if s and s not in rungs:
                 rungs[s] = p
         trees.append({'id': tid, 'name': st[2 * tid], 'desc': st[2 * tid + 1],
-                      'ladder': sorted(({'points': p, 'skill': s} for s, p in rungs.items()), key=lambda r: r['points'])})
+                      'ladder': sorted(({'points': p, 'skill': s} for s, p in rungs.items()), key=lambda r: r['points']),
+                      'labels': [l for l, names in labels.items() if st[2 * tid] in names]})
         for s, p in rungs.items():
             in_tree.setdefault(s, []).append({'tree': tid, 'points': p})
     out = []
@@ -112,7 +116,8 @@ def skills():
         p = plain.get(sid, {})
         out.append({'id': sid, 'name': sk[2 * sid], 'desc': sk[2 * sid + 1], 'trees': in_tree[sid],
                     'brief': briefs('armor').get(sid, ''), 'grantedBy': p.get('grantedBy', [])})
-    write('skills.json', {'trees': trees, 'skills': out})
+    assert {n for names in labels.values() for n in names} <= {t['name'] for t in trees}
+    write('skills.json', {'labels': list(labels), 'trees': trees, 'skills': out})
     print('  trees', len(trees), 'skills', len(out), 'brief', sum(1 for s in out if s['brief']))
 
 
